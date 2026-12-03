@@ -1670,12 +1670,13 @@ function parseQingkuanFormat(rows){
   const iDesc   = findCol(headers, ['事由']);
   const iTotal  = findCol(headers, ['總金額']);
   const iNote   = findCol(headers, ['備註']);   // P欄（主列備註說明）
-  // 表格子欄（J-M 相對位置）：「表格」那欄之後依序是 項次/科目/費用摘要/金額
+  // 表格子欄：「表格」欄（J）本身就是「項次」資料欄（資料列在同一欄填數字）
+  // 所以 iSeq = iTableLabel（不是 +1），後續欄位依序 +1/+2/+3
   const iTableLabel = findCol(headers, ['表格']);
-  const iSeq   = iTableLabel >= 0 ? iTableLabel + 1 : findCol(headers, ['項次']);
-  const iSubCat= iTableLabel >= 0 ? iTableLabel + 2 : findCol(headers, ['科目']);
-  const iSubDesc=iTableLabel >= 0 ? iTableLabel + 3 : findCol(headers, ['費用摘要']);
-  const iSubAmt= iTableLabel >= 0 ? iTableLabel + 4 : -1;
+  const iSeq   = iTableLabel >= 0 ? iTableLabel     : findCol(headers, ['項次']);
+  const iSubCat= iTableLabel >= 0 ? iTableLabel + 1 : findCol(headers, ['科目']);
+  const iSubDesc=iTableLabel >= 0 ? iTableLabel + 2 : findCol(headers, ['費用摘要']);
+  const iSubAmt= iTableLabel >= 0 ? iTableLabel + 3 : -1;
 
   // ROC 日期轉換：115/12/02 → 2026-12-02
   const rocDateToISO = s => {
