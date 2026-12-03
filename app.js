@@ -1687,6 +1687,7 @@ function parseQingkuanFormat(rows){
 
   const result = [];
   let current = null;  // 目前累積中的請款單
+  let lastNoVal = '';  // 追蹤上一筆請款單號（合併儲存格會重複出現同值）
 
   const flushCurrent = () => {
     if(!current) return;
@@ -1729,8 +1730,9 @@ function parseQingkuanFormat(rows){
     const row = rows[r];
     const noVal = iNo>=0 ? (row[iNo]||'').trim() : '';
 
-    if(noVal && noVal !== '合計' && !/^小計/.test(noVal)){
-      // 新的主列 → 先把前一筆存起來
+    if(noVal && noVal !== '合計' && !/^小計/.test(noVal) && noVal !== lastNoVal){
+      // 新的主列（且請款單號與上一筆不同，避免合併儲存格重複觸發）
+      lastNoVal = noVal;
       flushCurrent();
       const dateISO = rocDateToISO(iDate>=0 ? row[iDate] : '');
       if(!dateISO) continue; // 日期解析失敗就跳過
