@@ -1769,16 +1769,32 @@ function parseQingkuanFormat(rows){
   return result;
 }
 
-/* Excel 檔案轉為二維陣列（與 parseCsvText 相同格式） */
+/* Excel 檔案轉為二維陣列（與 parseCsvText 相同格式）
+   使用頁面已載入的 ExcelJS（匯出功能同一套件）*/
 async function parseExcelToRows(file){
-  // app.js 是 ES module，SheetJS 以 <script> 載入存在 window.XLSX
-  const XL = window.XLSX;
-  if(!XL){ throw new Error('SheetJS 尚未載入，請重新整理頁面後再試'); }
   const buf = await file.arrayBuffer();
-  const wb = XL.read(buf, { type:'array', raw:false });
-  const ws = wb.Sheets[wb.SheetNames[0]];
-  // header:1 → 每列是陣列；defval:'' → 空格補空字串
-  return XL.utils.sheet_to_json(ws, { header:1, defval:'' });
+  const wb2 = new ExcelJS.Workbook();
+  await wb2.xlsx.load(buf);
+  const ws = wb2.worksheets[0];
+  if(!ws) throw new Error('Excel 無法讀取工作表，請確認檔案格式正確');
+  const rows = [];
+  ws.eachRow({ includeEmpty: false }, row => {
+    // ExcelJS row.values 是 1-based，index 0 為 undefined
+    const vals = [];
+    for(let i = 1; i <= row.cellCount; i++){
+      const cell = row.getCell(i);
+      let v = cell.value;
+      // RichText 物件轉純文字
+      if(v && typeof v === 'object' && v.richText){
+        v = v.richText.map(r=>r.text).join('');
+      } else if(v && typeof v === 'object' && v.result !== undefined){
+        v = v.result; // 公式結果
+      }
+      vals.push(v === null || v === undefined ? '' : String(v));
+    }
+    rows.push(vals);
+  });
+  return rows;
 }
 
 $('importParseBtn').addEventListener('click', async ()=>{
