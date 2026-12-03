@@ -1769,13 +1769,30 @@ function parseQingkuanFormat(rows){
   return result;
 }
 
+/* Excel 檔案轉為二維陣列（與 parseCsvText 相同格式） */
+async function parseExcelToRows(file){
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type:'array', raw:false });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  // header:1 → 每列是陣列；defval:'' → 空格補空字串
+  return XLSX.utils.sheet_to_json(ws, { header:1, defval:'' });
+}
+
 $('importParseBtn').addEventListener('click', async ()=>{
   const file = $('importFile').files[0];
-  if(!file){ showToast("請先選擇要匯入的 CSV 檔案"); return; }
+  if(!file){ showToast("請先選擇要匯入的檔案（Excel 或 CSV）"); return; }
   const rocYear = Number($('importRocYear').value) || 115;
   const gregYear = rocYear + 1911;
-  const text = await file.text();
-  const rows = parseCsvText(text);
+
+  // 依副檔名決定解析方式
+  let rows;
+  const ext = file.name.split('.').pop().toLowerCase();
+  if(ext === 'xlsx' || ext === 'xls'){
+    rows = await parseExcelToRows(file);
+  } else {
+    const text = await file.text();
+    rows = parseCsvText(text);
+  }
   if(!rows.length){ showToast("檔案讀取失敗或沒有內容"); return; }
 
   // ── 自動辨識格式 ──

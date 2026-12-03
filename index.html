@@ -9,6 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
 
@@ -384,8 +385,8 @@
           <input type="number" id="importRocYear" value="115">
         </div>
         <div class="field">
-          <label>選擇 CSV 檔案</label>
-          <input type="file" id="importFile" accept=".csv">
+          <label>選擇檔案（Excel 或 CSV）</label>
+          <input type="file" id="importFile" accept=".xlsx,.xls,.csv">
         </div>
       </div>
       <div class="btn-row">
