@@ -1790,13 +1790,19 @@ $('importParseBtn').addEventListener('click', async ()=>{
   // 依副檔名決定解析方式
   let rows;
   const ext = file.name.split('.').pop().toLowerCase();
-  if(ext === 'xlsx' || ext === 'xls'){
-    rows = await parseExcelToRows(file);
-  } else {
-    const text = await file.text();
-    rows = parseCsvText(text);
+  try{
+    if(ext === 'xlsx' || ext === 'xls'){
+      rows = await parseExcelToRows(file);
+    } else {
+      const text = await file.text();
+      rows = parseCsvText(text);
+    }
+  }catch(e){
+    showToast('⚠ 檔案讀取失敗：' + e.message);
+    console.error('[import]', e);
+    return;
   }
-  if(!rows.length){ showToast("檔案讀取失敗或沒有內容"); return; }
+  if(!rows || !rows.length){ showToast("檔案讀取失敗或沒有內容"); return; }
 
   // ── 自動辨識格式 ──
   // 優先嘗試「協會請款申請單」新格式
