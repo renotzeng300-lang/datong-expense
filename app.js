@@ -1832,8 +1832,8 @@ $('importParseBtn').addEventListener('click', async ()=>{
     importParsedRows = qingkuanResult;
     $('importPreviewCount').textContent = importParsedRows.length + " 筆可匯入（請款申請單格式）";
     $('importPreviewBody').innerHTML = importParsedRows.slice(0,8).map(r=>`
-      <tr><td>${r.date}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.desc)}</td><td class="amt">${fmtMoney(r.amount)}</td><td>${r.type}</td><td>${r.status}</td></tr>
-    `).join("") || `<tr><td colspan="6" class="empty">沒有解析出任何可匯入的資料列</td></tr>`;
+      <tr><td>${r.date}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.desc)}</td><td class="amt">${fmtMoney(r.amount)}</td><td>${r.type}</td><td>${r.status}</td><td style="max-width:200px;white-space:pre-wrap;font-size:12px;">${escapeHtml(r.note||'')}</td></tr>
+    `).join("") || `<tr><td colspan="7" class="empty">沒有解析出任何可匯入的資料列</td></tr>`;
     $('importPreviewWrap').classList.remove('hidden');
     $('importConfirmBtn').disabled = importParsedRows.length === 0;
     showToast(`偵測到協會請款申請單格式，已解析 ${importParsedRows.length} 筆，表格明細已合併至備註欄`);
@@ -1887,8 +1887,8 @@ $('importParseBtn').addEventListener('click', async ()=>{
 
   $('importPreviewCount').textContent = importParsedRows.length + " 筆可匯入";
   $('importPreviewBody').innerHTML = importParsedRows.slice(0,8).map(r=>`
-    <tr><td>${r.date}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.desc)}</td><td class="amt">${fmtMoney(r.amount)}</td><td>${r.type}</td><td>${r.status}</td></tr>
-  `).join("") || `<tr><td colspan="6" class="empty">沒有解析出任何可匯入的資料列</td></tr>`;
+    <tr><td>${r.date}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.desc)}</td><td class="amt">${fmtMoney(r.amount)}</td><td>${r.type}</td><td>${r.status}</td><td style="max-width:200px;white-space:pre-wrap;font-size:12px;">${escapeHtml(r.note||'')}</td></tr>
+  `).join("") || `<tr><td colspan="7" class="empty">沒有解析出任何可匯入的資料列</td></tr>`;
   $('importPreviewWrap').classList.remove('hidden');
   $('importConfirmBtn').disabled = importParsedRows.length === 0;
   showToast(`已解析 ${importParsedRows.length} 筆，請確認預覽後按下「確認匯入」`);
