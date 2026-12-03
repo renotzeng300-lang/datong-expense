@@ -1649,6 +1649,126 @@ function findCol(headers, keywords){
   }
   return -1;
 }
+/* ---- 請款申請單格式解析（協會行政系統匯出）----
+   辨識條件：表頭包含「請款單號」或「事由」
+   每筆請款＝一個主列（請款單號非空）＋多個子列（J-M 為表格明細）
+   子列資料合併至「備註」；使用總金額而非逐子列金額
+----------------------------------------------------------------- */
+function parseQingkuanFormat(rows){
+  // 找到真正的表頭列（含「請款單號」的那列）
+  let headerIdx = -1;
+  for(let i=0;i<Math.min(rows.length,8);i++){
+    if(rows[i].some(c=>(c||'').includes('請款單號'))){ headerIdx=i; break; }
+  }
+  if(headerIdx < 0) return null; // 不是此格式
+
+  const headers = rows[headerIdx];
+  const iNo     = findCol(headers, ['請款單號']);
+  const iApply  = findCol(headers, ['申請人']);
+  const iDate   = findCol(headers, ['請款日期']);
+  const iClass  = findCol(headers, ['請款類別']);
+  const iDesc   = findCol(headers, ['事由']);
+  const iTotal  = findCol(headers, ['總金額']);
+  const iNote   = findCol(headers, ['備註']);
+  // 表格子欄（J-M 相對位置）：「表格」那欄之後依序是 項次/科目/費用摘要/金額
+  const iTableLabel = findCol(headers, ['表格']);
+  const iSeq   = iTableLabel >= 0 ? iTableLabel + 1 : findCol(headers, ['項次']);
+  const iSubCat= iTableLabel >= 0 ? iTableLabel + 2 : findCol(headers, ['科目']);
+  const iSubDesc=iTableLabel >= 0 ? iTableLabel + 3 : findCol(headers, ['費用摘要']);
+  const iSubAmt= iTableLabel >= 0 ? iTableLabel + 4 : -1;
+
+  // ROC 日期轉換：115/12/02 → 2026-12-02
+  const rocDateToISO = s => {
+    const m = (s||'').trim().match(/^(\d{2,3})\/(\d{1,2})\/(\d{1,2})$/);
+    if(!m) return null;
+    const [,ry,mo,dy] = m;
+    return `${Number(ry)+1911}-${String(mo).padStart(2,'0')}-${String(dy).padStart(2,'0')}`;
+  };
+
+  const result = [];
+  let current = null;  // 目前累積中的請款單
+
+  const flushCurrent = () => {
+    if(!current) return;
+    // 組備註：把表格子列整理成條列
+    let noteLines = [];
+    if(current.tableItems.length){
+      noteLines = current.tableItems.map((it,i)=>{
+        const parts = [it.subCat, it.subDesc].filter(Boolean);
+        const tail = it.subAmt ? `（${Number(it.subAmt).toLocaleString()}元）` : '';
+        return `${i+1}. ${parts.join('：')}${tail}`;
+      });
+    }
+    const tableNote = noteLines.length ? '【明細】' + noteLines.join('；') : '';
+    const extraNote = current.extraNote;
+    const finalNote = [tableNote, extraNote].filter(Boolean).join('\n');
+
+    // 支出類別：優先用子列科目（去掉「，xxx」說明），其次用請款類別
+    const firstSubCat = (current.tableItems[0]||{}).subCat || '';
+    const catClean = firstSubCat.split(/[，,、]/)[0].trim();
+    const category = catClean || current.reqClass || '其他';
+
+    result.push({
+      date: current.date,
+      category,
+      desc: current.desc || '(無摘要)',
+      amount: current.total,
+      type: current.reqClass.includes('預支') ? '預支' : '實支',
+      status: '待核',
+      note: finalNote,
+      recorder: currentUser.name,
+      recorderUid: currentUser.uid
+    });
+    current = null;
+  };
+
+  for(let r = headerIdx+1; r < rows.length; r++){
+    const row = rows[r];
+    const noVal = iNo>=0 ? (row[iNo]||'').trim() : '';
+
+    if(noVal && noVal !== '合計' && !/^小計/.test(noVal)){
+      // 新的主列 → 先把前一筆存起來
+      flushCurrent();
+      const dateISO = rocDateToISO(iDate>=0 ? row[iDate] : '');
+      if(!dateISO) continue; // 日期解析失敗就跳過
+      const totalStr = (iTotal>=0 ? row[iTotal] : '').replace(/[^\d.]/g,'');
+      const total = parseFloat(totalStr);
+      if(!total || isNaN(total)) continue;
+      current = {
+        date: dateISO,
+        reqClass: iClass>=0 ? (row[iClass]||'').trim() : '',
+        desc: iDesc>=0 ? (row[iDesc]||'').trim() : '',
+        total,
+        extraNote: iNote>=0 ? (row[iNote]||'').trim() : '',
+        tableItems: []
+      };
+      // 主列本身可能也帶有第一個子列資料（表格 header 文字在同一列）
+      // 只在「項次」欄有數字時才視為子列資料
+      const seqVal = iSeq>=0 ? (row[iSeq]||'').trim() : '';
+      if(seqVal && /^\d+$/.test(seqVal)){
+        current.tableItems.push({
+          subCat:  iSubCat>=0  ? (row[iSubCat]||'').trim()  : '',
+          subDesc: iSubDesc>=0 ? (row[iSubDesc]||'').trim() : '',
+          subAmt:  iSubAmt>=0  ? (row[iSubAmt]||'').trim()  : ''
+        });
+      }
+    } else if(current){
+      // 子列：看看是不是有效的表格明細
+      const seqVal = iSeq>=0 ? (row[iSeq]||'').trim() : '';
+      const subCat = iSubCat>=0 ? (row[iSubCat]||'').trim() : '';
+      if(/^\d+$/.test(seqVal) && subCat && subCat !== '小計'){
+        current.tableItems.push({
+          subCat,
+          subDesc: iSubDesc>=0 ? (row[iSubDesc]||'').trim() : '',
+          subAmt:  iSubAmt>=0  ? (row[iSubAmt]||'').trim()  : ''
+        });
+      }
+    }
+  }
+  flushCurrent(); // 最後一筆
+  return result;
+}
+
 $('importParseBtn').addEventListener('click', async ()=>{
   const file = $('importFile').files[0];
   if(!file){ showToast("請先選擇要匯入的 CSV 檔案"); return; }
@@ -1658,6 +1778,22 @@ $('importParseBtn').addEventListener('click', async ()=>{
   const rows = parseCsvText(text);
   if(!rows.length){ showToast("檔案讀取失敗或沒有內容"); return; }
 
+  // ── 自動辨識格式 ──
+  // 優先嘗試「協會請款申請單」新格式
+  const qingkuanResult = parseQingkuanFormat(rows);
+  if(qingkuanResult !== null){
+    importParsedRows = qingkuanResult;
+    $('importPreviewCount').textContent = importParsedRows.length + " 筆可匯入（請款申請單格式）";
+    $('importPreviewBody').innerHTML = importParsedRows.slice(0,8).map(r=>`
+      <tr><td>${r.date}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.desc)}</td><td class="amt">${fmtMoney(r.amount)}</td><td>${r.type}</td><td>${r.status}</td></tr>
+    `).join("") || `<tr><td colspan="6" class="empty">沒有解析出任何可匯入的資料列</td></tr>`;
+    $('importPreviewWrap').classList.remove('hidden');
+    $('importConfirmBtn').disabled = importParsedRows.length === 0;
+    showToast(`偵測到協會請款申請單格式，已解析 ${importParsedRows.length} 筆，表格明細已合併至備註欄`);
+    return;
+  }
+
+  // ── 舊格式（平台自有 CSV）──
   const headers = rows[0];
   const idxMonth = findCol(headers, ['月']);
   const idxDay = findCol(headers, ['日']);
