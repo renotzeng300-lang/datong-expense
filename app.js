@@ -1686,25 +1686,26 @@ function parseQingkuanFormat(rows){
   };
 
   const result = [];
-  let current = null;  // 目前累積中的請款單
-  let lastNoVal = '';  // 追蹤上一筆請款單號（合併儲存格會重複出現同值）
+  let current = null;       // 目前累積中的請款單
+  let lastNoVal = '';       // 追蹤上一筆請款單號（合併儲存格防重複）
+  let pendingItems = [];    // 子列出現在主列之前時先暫存
+
+  const makeTableItem = row => ({
+    subCat:  iSubCat>=0  ? (row[iSubCat]||'').trim()  : '',
+    subDesc: iSubDesc>=0 ? (row[iSubDesc]||'').trim() : '',
+    subAmt:  iSubAmt>=0  ? (row[iSubAmt]||'').trim()  : ''
+  });
 
   const flushCurrent = () => {
     if(!current) return;
     // 組備註：把表格子列整理成條列
-    let noteLines = [];
-    if(current.tableItems.length){
-      noteLines = current.tableItems.map((it,i)=>{
-        const parts = [it.subCat, it.subDesc].filter(Boolean);
-        const tail = it.subAmt ? `（${Number(it.subAmt).toLocaleString()}元）` : '';
-        return `${i+1}. ${parts.join('：')}${tail}`;
-      });
-    }
-    // 表格明細（J-M 欄）整理成條列
+    const noteLines = current.tableItems.map((it,i)=>{
+      const parts = [it.subCat, it.subDesc].filter(Boolean);
+      const tail = it.subAmt ? `（${Number(it.subAmt).toLocaleString()}元）` : '';
+      return `${i+1}. ${parts.join('：')}${tail}`;
+    });
     const tableNote = noteLines.length ? '【明細】' + noteLines.join('；') : '';
-    // P 欄備註（主列填寫的說明文字）
     const extraNote = current.extraNote;
-    // 合併：P欄備註在前，表格明細在後
     const finalNote = [extraNote, tableNote].filter(Boolean).join('\n');
 
     // 支出類別：優先用子列科目（去掉「，xxx」說明），其次用請款類別
@@ -1729,48 +1730,39 @@ function parseQingkuanFormat(rows){
   for(let r = headerIdx+1; r < rows.length; r++){
     const row = rows[r];
     const noVal = iNo>=0 ? (row[iNo]||'').trim() : '';
+    const seqVal = iSeq>=0 ? (row[iSeq]||'').trim() : '';
+    const subCat = iSubCat>=0 ? (row[iSubCat]||'').trim() : '';
+    const isSubRow = /^\d+$/.test(seqVal) && subCat && subCat !== '小計';
 
     if(noVal && noVal !== '合計' && !/^小計/.test(noVal) && noVal !== lastNoVal){
-      // 新的主列（且請款單號與上一筆不同，避免合併儲存格重複觸發）
+      // 新的主列（請款單號變了）
       lastNoVal = noVal;
       flushCurrent();
       const dateISO = rocDateToISO(iDate>=0 ? row[iDate] : '');
-      if(!dateISO) continue; // 日期解析失敗就跳過
+      if(!dateISO){ pendingItems = []; continue; }
       const totalStr = (iTotal>=0 ? row[iTotal] : '').replace(/[^\d.]/g,'');
       const total = parseFloat(totalStr);
-      if(!total || isNaN(total)) continue;
+      if(!total || isNaN(total)){ pendingItems = []; continue; }
+      // 把先前暫存的子列（子列在主列之前的結構）帶進來
       current = {
         date: dateISO,
         reqClass: iClass>=0 ? (row[iClass]||'').trim() : '',
         desc: iDesc>=0 ? (row[iDesc]||'').trim() : '',
         total,
         extraNote: iNote>=0 ? (row[iNote]||'').trim() : '',
-        tableItems: []
+        tableItems: pendingItems
       };
-      // 主列本身可能也帶有第一個子列資料（表格 header 文字在同一列）
-      // 只在「項次」欄有數字時才視為子列資料
-      const seqVal = iSeq>=0 ? (row[iSeq]||'').trim() : '';
-      if(seqVal && /^\d+$/.test(seqVal)){
-        current.tableItems.push({
-          subCat:  iSubCat>=0  ? (row[iSubCat]||'').trim()  : '',
-          subDesc: iSubDesc>=0 ? (row[iSubDesc]||'').trim() : '',
-          subAmt:  iSubAmt>=0  ? (row[iSubAmt]||'').trim()  : ''
-        });
-      }
-    } else if(current){
-      // 子列：看看是不是有效的表格明細
-      const seqVal = iSeq>=0 ? (row[iSeq]||'').trim() : '';
-      const subCat = iSubCat>=0 ? (row[iSubCat]||'').trim() : '';
-      if(/^\d+$/.test(seqVal) && subCat && subCat !== '小計'){
-        current.tableItems.push({
-          subCat,
-          subDesc: iSubDesc>=0 ? (row[iSubDesc]||'').trim() : '',
-          subAmt:  iSubAmt>=0  ? (row[iSubAmt]||'').trim()  : ''
-        });
-      }
+      pendingItems = [];
+      // 主列本身也可能同時帶有子列資料
+      if(isSubRow) current.tableItems.push(makeTableItem(row));
+
+    } else if(isSubRow){
+      // 子列：加入目前紀錄，或尚無主列時先暫存
+      if(current) current.tableItems.push(makeTableItem(row));
+      else pendingItems.push(makeTableItem(row));
     }
   }
-  flushCurrent(); // 最後一筆
+  flushCurrent();
   return result;
 }
 
