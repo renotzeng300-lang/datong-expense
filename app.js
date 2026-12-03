@@ -1771,11 +1771,14 @@ function parseQingkuanFormat(rows){
 
 /* Excel 檔案轉為二維陣列（與 parseCsvText 相同格式） */
 async function parseExcelToRows(file){
+  // app.js 是 ES module，SheetJS 以 <script> 載入存在 window.XLSX
+  const XL = window.XLSX;
+  if(!XL){ throw new Error('SheetJS 尚未載入，請重新整理頁面後再試'); }
   const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type:'array', raw:false });
+  const wb = XL.read(buf, { type:'array', raw:false });
   const ws = wb.Sheets[wb.SheetNames[0]];
   // header:1 → 每列是陣列；defval:'' → 空格補空字串
-  return XLSX.utils.sheet_to_json(ws, { header:1, defval:'' });
+  return XL.utils.sheet_to_json(ws, { header:1, defval:'' });
 }
 
 $('importParseBtn').addEventListener('click', async ()=>{
