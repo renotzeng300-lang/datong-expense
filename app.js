@@ -1669,7 +1669,7 @@ function parseQingkuanFormat(rows){
   const iClass  = findCol(headers, ['請款類別']);
   const iDesc   = findCol(headers, ['事由']);
   const iTotal  = findCol(headers, ['總金額']);
-  const iNote   = findCol(headers, ['備註']);
+  const iNote   = findCol(headers, ['備註']);   // P欄（主列備註說明）
   // 表格子欄（J-M 相對位置）：「表格」那欄之後依序是 項次/科目/費用摘要/金額
   const iTableLabel = findCol(headers, ['表格']);
   const iSeq   = iTableLabel >= 0 ? iTableLabel + 1 : findCol(headers, ['項次']);
@@ -1699,9 +1699,12 @@ function parseQingkuanFormat(rows){
         return `${i+1}. ${parts.join('：')}${tail}`;
       });
     }
+    // 表格明細（J-M 欄）整理成條列
     const tableNote = noteLines.length ? '【明細】' + noteLines.join('；') : '';
+    // P 欄備註（主列填寫的說明文字）
     const extraNote = current.extraNote;
-    const finalNote = [tableNote, extraNote].filter(Boolean).join('\n');
+    // 合併：P欄備註在前，表格明細在後
+    const finalNote = [extraNote, tableNote].filter(Boolean).join('\n');
 
     // 支出類別：優先用子列科目（去掉「，xxx」說明），其次用請款類別
     const firstSubCat = (current.tableItems[0]||{}).subCat || '';
